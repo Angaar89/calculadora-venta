@@ -43,7 +43,7 @@
   // Lo que en la miniapp pone Apps Script: entrar, pantallas y llamadas al Central (venta_voz_datos.js → doPost).
   (function () {
     'use strict';
-    const API = '', LL = 'vz_sesion', $ = id => document.getElementById(id), app = $('app');
+    const API = 'https://script.google.com/macros/s/AKfycbxVNu9DrUt8fPhzRxk8Di7vThkp3ugFdwcS6d8qAhjuvBLE0EIe3_zli9ri47cV6Vo/exec', LL = 'vz_sesion', $ = id => document.getElementById(id), app = $('app');
     const esc = t => String(t === null || t === undefined ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     let ses = null, practica = false, atras = null;
     try { ses = JSON.parse(localStorage.getItem(LL)); } catch (e) { /* sin memoria: pide contraseña */ }
@@ -57,7 +57,8 @@
         return await r.json();
       } finally { clearTimeout(t); }
     }
-    const DEMO = [["1","Armadillos chocolate",12],["2","Armadillos vainilla",12],["3","Arracadas de chocolate",12],["4","Arracadas vainilla",12],["5","Bigotes",12],["49","Bisquets",12],["7","Bolillo normal",7],["8","Brocas",13],["9","Budín",13],["10","Caracoles",13],["11","Chinos chocolate",13],["12","Chinos nuez",13],["13","Concha de coco",13],["14","Conchas de chocolate",12],["15","Conchas de vainilla",12],["16","Conos rellenos",17],["57","Cortadillo chocolate",13],["17","Cuernos",12],["54","Cuernos de queso crema",17],["18","Dona glaseada",16],["19","Dona glaseada chispas",16],["20","Dona glaseada chocolat",16],["21","Dona glaseada coco",16],["22","Dona glaseada nuez",16],["23","Dona rellena",16],["24","Donas de azucar",12],["25","Donas rellenas chantilly",20],["51","Empanadas de Cajeta",16],["50","Empanadas de Piña",13],["56","Galletas con chispas de chocolate",17],["26","Girasoles",13],["27","Manitas fresa",12],["28","Manitas Piña",12],["29","Margaritas",7],["63","Marranito",15],["31","Moños azucarados",12],["58","Novias",12],["32","Ojos",12],["33","Orejas",13],["62","Pan Canela Variedades",13],["53","Payasos",12],["67","Panque Marmoleado",95],["68","Panque Vainilla",95],["61","Piernita de crema de avellana c/queso crema",25],["59","Piernita de fresa c/queso crema",25],["65","Piernita de piña c/queso crema",25],["60","Piernita de zarzamora c/queso crema",25],["36","Piernitas azucaradas",12],["37","Piernitas rellenas cajeta c/queso crema",25],["38","Piernitas rellenas Nutella",25],["39","Piernitas rellenas queso crema",25],["52","Polvorones",13],["40","Puro chocolate",12],["41","Puro vainilla",12],["55","Quequitos",12],["42","Rebanadas de mantequi",13],["43","Roles",12],["44","Roles glaseados",17],["45","Rollitos de fresa",13],["46","Rollitos de piña",13],["47","Trenzas",12],["73","Tomates",15],["48","Volovanes",24],["66","Yoyos Fresa",13],["69","Pelones",13],["70","Calabaza",16],["64","Yoyos Cajeta",15],["71","Piernitas Rellenas Cajeta",15],["72","Piernitas Rellenas Mini",20],["74","Niño envuelto",15],["75","Quequitos de Chocolate",13],["76","Pastelito de Fresa y Coco",18],["77","Envidiosa",12],["78","Cuello",13],["79","Corneto",13],["80","Chamucos",13],["81","Almohadas",13],["82","Elotes",13],["83","Rollito de piña mini",12],["84","Volovan mini",20],["85","Conos rellenos mini",15],["86","Tarta de piña",15],["87","Polvoron tricolor",13],["88","Nubes",13],["89","Variedad Revuelto (azucar y sal)",12],["90","Rebanada de Panque marmoleado",13],["91","Chilidog",7],["92","Nuez",13],["93","Cortadillo con roseton",15],["94","Minicuernitos",10],["10030","Bolsa Dulce (4pz)",30],["10016","Bolsa Bolillo (4pz)",20],["10020","Bolsa Dulce (3pz)",24],["10012","Bolsa Bolillo (3pz)",15],["10007","Bolsa Dulce (1pz)",8],["10004","Bolsa Bolillo (1pz)",5],["10015","Bolsa Dulce (2pz)",15],["10008","Bolsa Bolillo (2pz)",10],["20001","Leche Nutri",24],["20002","Leche Lala Semidescremada",34],["20003","Leche Lala Deslactosada",34],["20004","Leche Lala Enterera",34],["20005","Botella de agua",12],["20006","Electrolitos varios sabores",27],["20007","Coca cola de 600ml",28],["20008","Sprite 600ml",28],["20009","Fresca 600ml",28],["20010","Fanta 600ml",28],["20011","Leche Santa Claro Deslactosada",35],["20012","Leche Santa Clara Entera",35],["20013","Leche Lala Deslactosada 1.5 L",48],["20014","1 kg de azúcar",21]]; let ventasDemo = [];
+    const CAT = 'vz_catalogo'; let DEMO = [], ventasDemo = [];   // conectada no trae productos: se practica con el catálogo que bajó al entrar
+    try { if (API) DEMO = JSON.parse(localStorage.getItem(CAT)) || []; } catch (e) { /* sin memoria */ }
     const demo = { maVentaInicio: () => ({ success: true, productos: DEMO, alias: {}, puntos: ['Práctica: no se guarda'], punto: 'Práctica: no se guarda' }), maVentaAprender: () => ({ success: true }),
       maVentaGuardar: l => { ventasDemo = l.concat(ventasDemo); return { success: true, guardadas: l.map(x => x.id), rechazadas: {} }; },
       maVentasHoy: () => ({ success: true, ventas: ventasDemo.map(x => ({ id: x.id, hora: new Date(x.momento).toTimeString().slice(0, 5), punto: x.punto, metodo: x.metodo, total: x.total, cancelada: !!x.no, texto: x.items.map(i => i[1] + ' ' + DEMO.find(p => p[0] === i[0])[1]).join(', ') })) }),
@@ -72,6 +73,7 @@
         if (practica) return demo[f](...a);
         const mia = ses, r = await pedir(f, [token].concat(a));
         if (r && r.sesion === false && ses === mia) { guardar(null); entrar('Tu sesión terminó. Entra otra vez: lo que capturaste sigue en este celular.'); }
+        if (f === 'maVentaInicio' && r && r.success) { DEMO = r.productos; try { localStorage.setItem(CAT, JSON.stringify(DEMO)); } catch (e) { /* sólo dura esta vez */ } }
         return r;
       } };
 
@@ -79,12 +81,12 @@
       practica = modoPractica; MA_API.usuario = practica ? { nombre: 'Modo práctica' } : ses.usuario; MA_API.ambiente = practica ? 'PRACTICA2' : ses.ambiente;
       window.VentaVoz.abrir();
     }
-    const deMentiras = () => { $('practicar').addEventListener('click', () => abrir(true)); };
+    const deMentiras = () => { if (!$('practicar')) return; $('practicar').addEventListener('click', () => abrir(true)); };
     function entrar(aviso) {
       practica = false;
       pantalla('<div class="hoja"><h1>Calculadora de venta</h1><p>Panadería La Unión</p>' + (aviso ? '<div class="error" role="alert">' + esc(aviso) + '</div>' : '') +
         (API ? '<form id="f"><label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" required><button class="boton fuerte" id="ir">Entrar</button></form>' : '<p>Esta versión es sólo para probar el micrófono. Todavía no guarda ventas.</p>') +
-        '<button class="boton' + (API ? '' : ' fuerte') + '" id="practicar">Practicar sin guardar</button></div>');
+        (API ? '' : '<button class="boton fuerte" id="practicar">Practicar sin guardar</button>') + '</div>');
       deMentiras();
       if (API) $('f').addEventListener('submit', async e => {
         e.preventDefault(); const b = $('ir'), clave = $('clave').value; b.disabled = true; b.textContent = 'Entrando…';
@@ -95,7 +97,7 @@
     function inicio() {
       if (!ses) return entrar();
       practica = false;
-      pantalla('<div class="hoja"><h1>Hola, ' + esc(ses.usuario.nombre) + '</h1><p>Calculadora de venta' + (ses.ambiente === 'PRUEBA' ? ' · Copia de prueba' : '') + '</p><button class="boton fuerte" id="abrir">Abrir calculadora</button><button class="boton" id="practicar">Practicar sin guardar</button><button class="boton" id="salir">Salir</button></div>');
+      pantalla('<div class="hoja"><h1>Hola, ' + esc(ses.usuario.nombre) + '</h1><p>Calculadora de venta' + (ses.ambiente === 'PRUEBA' ? ' · Copia de prueba' : '') + '</p><button class="boton fuerte" id="abrir">Abrir calculadora</button>' + (DEMO.length ? '<button class="boton" id="practicar">Practicar sin guardar</button>' : '') + '<button class="boton" id="salir">Salir</button></div>');
       $('abrir').addEventListener('click', () => abrir(false)); deMentiras();
       $('salir').addEventListener('click', () => { pedir('salir', [ses.token]).catch(() => { /* la sesión vence sola */ }); guardar(null); entrar(); });
     }
