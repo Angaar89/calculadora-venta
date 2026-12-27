@@ -159,7 +159,7 @@
     const IGUAL = [[/\b[vb]olo ?[vb]an(es)?\b/g, 'volovan'], [/\byo yos?\b/g, 'yoyo'], [/\bchili ?dogs?\b/g, 'chilidog'], [/\b(cup ?cakes?|kekitos?)\b/g, 'quequito'], [/\b(biscuits?|bisqu?ets?|bizquets?)\b/g, 'bisquet'],
       [/\b(croissants?|cruasan(es)?)\b/g, 'cuerno'], [/\b(cochinitos?|puerquitos?|marranos?)\b/g, 'marranito'], [/\bmini cuern(o|ito)s?\b/g, 'minicuernito'], [/\bpanquecitos?\b/g, 'panque'], [/\bnutela\b/g, 'nutella'], [/\bchispitas?\b/g, 'chispa'],
       [/\b(choco|chocolat|chocolates)\b/g, 'chocolate'], [/\bmantequi\b/g, 'mantequilla'], [/\benterera\b/g, 'entera'], [/\bsanta claro\b/g, 'santa clara'], [/\bmedia docena\b/g, '6'], [/\b(una )?docena y media\b/g, '18'], [/\b(un )?litro y medio\b/g, '1.5 l'], [/\bpar(es)? de\b/g, 'par']];
-    const NADA = new Set('de del la las el los lo con c y a mas tambien por favor porfavor me da das dame deme quiero quisiera van va ser seria serian son es para llevar eh este esta ese pan panes otros otras pz pza pzas pieza piezas ml l litro litros kg kilo kilos ahi luego entonces cliente pago paga'.split(' '));
+    const NADA = new Set('de del la las el los lo con c y a mas tambien por favor porfavor me da das dame deme quiero quisiera van va ser seria serian son es para llevar eh este esta ese pan panes otros otras pz pza pzas pieza piezas ml l litro litros kg kilo kilos ahi luego entonces cliente pago paga por cantidad'.split(' '));
     const OPCIONAL = new Set(['rellen', 'glasead', 'normal', 'variedad']);
     const UNIDAD = /^(pz|pzas?|piezas?|ml|l|litros?)$/, BEBIDA = /^(coca|cola|sprite|fresca|fanta|leche|agua)$/;
 
@@ -227,22 +227,22 @@
       const cobro = /\b(?:grabar?|guardar?|cobrar?|cierra|cerrar|terminar?)(?: (?:la|esta))?(?: (?:venta|cuenta))?\b/g, cobra = !!metodo || cobro.test(s);
       cobro.lastIndex = 0;
       s = s.replace(cobro, ' , ').replace(/(?:\b(?:en|con|por|de) )?\b(?:efectivo|transferencia|tarjeta)\b/g, ' , ');
-      const t = s.trim().split(/\s+/).filter(Boolean), segs = []; let modo = 'agregar', g = null;
-      const abre = n => { g = { modo, n, w: [] }; segs.push(g); };
+      const t = s.trim().split(/\s+/).filter(Boolean), segs = [], tramos = []; let modo = 'agregar', g = null;
+      const abre = () => { g = []; tramos.push({ modo, el: g }); }, ult = () => g[g.length - 1];   // el: { n } o { w: [palabras] }, en el orden en que se dijeron
+      abre();
       for (let i = 0; i < t.length; i++) {
         const w = t[i];
-        if (/^(quita|quitar|quitale|borra|borrar|borrale|elimina|eliminar|cancela|cancelar)$/.test(w)) { modo = 'quitar'; abre(null); continue; }
-        if (/^(agrega|agregar|agregale|anade|ponle|pon|sumale|suma)$/.test(w)) { modo = 'agregar'; abre(null); continue; }
-        if (w === ',') { g = null; continue; }
-        const x = numeroEn(t, i);
+        if (/^(quita|quitar|quitale|borra|borrar|borrale|elimina|eliminar|cancela|cancelar)$/.test(w)) { modo = 'quitar'; abre(); g.nuevo = true; continue; }
+        if (/^(agrega|agregar|agregale|anade|ponle|pon|sumale|suma)$/.test(w)) { modo = 'agregar'; abre(); g.nuevo = true; continue; }
+        if (w === ',') { abre(); continue; }
+        const x = numeroEn(t, i), u = ult(), dichas = u && u.w || [];
         if (x) {
-          const antes = g && g.w[g.w.length - 1], sig = t[i + x.k] || '';
-          if (g && /^\d|^[a-z]/.test(w) && ((g.w.some(y => /^bolsas?$/.test(y)) && (antes === 'de' || UNIDAD.test(sig))) || (g.w.some(y => BEBIDA.test(y)) && (antes === 'de' || /^(ml|l|litros?)$/.test(sig))))) { g.w.push(String(x.n)); i += x.k - 1; continue; }
-          if (g && !palabras(g.w).length && g.n === null) g.n = x.n; else abre(x.n);
+          const antes = dichas[dichas.length - 1], sig = t[i + x.k] || '';
+          if ((dichas.some(y => /^bolsas?$/.test(y)) && (antes === 'de' || UNIDAD.test(sig))) || (dichas.some(y => BEBIDA.test(raiz(y)) || BEBIDA.test(y)) && (antes === 'de' || x.n >= 100 || /^(ml|l|litros?)$/.test(sig)))) dichas.push(String(x.n));
+          else g.push({ n: x.n });
           i += x.k - 1; continue;
         }
-        if (!g) abre(null);
-        g.w.push(w);
+        if (u && u.w) u.w.push(w); else g.push({ w: [w] });
       }
       let cabeza = '', pend = o.pendiente || null;
       const enCarrito = o.cat.filter(p => (o.carrito || []).includes(p.cod));
@@ -251,6 +251,49 @@
         if (w[0] === 'de' && cabeza && q.length) { const r = buscar([cabeza].concat(q), cat, o.alias); if (r.cod || r.conocida) return { r, q: [cabeza].concat(q) }; }
         return { r: buscar(q, cat, o.alias), q };
       };
+      // ---- la cantidad puede ir antes ("5 conchas") o después ("conchas 5"), y se pueden mezclar ----
+      const LIGA = /^(y|mas|tambien)$/, plural = w => { const x = w.find(y => !NADA.has(y)); return !!x && /s$/.test(x); };
+      /** "bigotes cortadillo con roseton" son dos panes: { a, b } o null. Sólo se busca cuando sobra un número, para no inventar panes. */
+      const partir = (w, mod) => {
+        if (resolver(w, mod).r.cod) return null;
+        let mejorCorte = null;
+        for (let k = 1; k < w.length; k++) {
+          const a = w.slice(0, k), b = w.slice(k); while (b.length && LIGA.test(b[0])) b.shift();
+          const cb = palabras(b)[0]; if (!cb || b[0] === 'de' || !palabras(a).length || !o.cat.some(p => parecido(cb, p.w[0]) >= 0.85)) continue;
+          const ra = resolver(a, mod).r, rb = resolver(b, mod).r, v = (ra.cod ? 2 : ra.conocida ? 1 : -9) + (rb.cod ? 2 : rb.conocida ? 1 : -9);
+          if (v > 1 && (!mejorCorte || v > mejorCorte.v)) mejorCorte = { a, b, v };
+        }
+        return mejorCorte;
+      };
+      const repartir = (l, mod) => {   // l alterna números y panes
+        const pon = (n, w, alFinal) => segs.push({ modo: mod, n, w, alFinal }), panes = l.filter(x => x.w), nums = l.filter(x => !x.w).map(x => x.n);
+        if (!panes.length) { const p = segs[segs.length - 1]; if (nums.length && p && p.modo === mod && p.n === null && !l.nuevo) { p.n = nums[0]; p.alFinal = true; } return; }
+        if (!nums.length) return pon(null, panes[0].w);
+        const antes = !l[0].w, despues = !l[l.length - 1].w, conAntes = () => panes.forEach((p, k) => pon(antes ? nums[k] : k ? nums[k - 1] : null, p.w)), conDespues = () => panes.forEach((p, k) => pon(k < nums.length ? nums[k] : null, p.w, true));
+        if (antes && !despues) return conAntes();
+        if (!antes && despues) return conDespues();
+        if (!antes) {   // empieza y termina en pan: decide el singular y el plural; si no ayudan, la cantidad va después
+          const va = (p, n) => (plural(p.w) === n > 1 ? 1 : 0), a = panes.reduce((x, p, k) => x + va(p, k ? nums[k - 1] : 1), 0), d = panes.reduce((x, p, k) => x + va(p, k < nums.length ? nums[k] : 1), 0);
+          return a > d ? conAntes() : conDespues();
+        }
+        for (let k = panes.length - 1; k >= 0; k--) {   // empieza y termina en número: en medio cambió de orden
+          const dos = partir(panes[k].w, mod); if (!dos) continue;
+          panes.forEach((p, m) => { if (m === k) { pon(nums[m], dos.a); pon(nums[m + 1], dos.b, true); } else pon(nums[m < k ? m : m + 1], p.w, m > k); });
+          return;
+        }
+        conAntes();
+      };
+      tramos.forEach(tr => {
+        let l = []; l.nuevo = tr.el.nuevo; const cierra = () => { if (l.length) repartir(l, tr.modo); l = []; }, conPan = () => l.some(x => x.w), enNum = () => l.length && !l[l.length - 1].w;
+        tr.el.forEach(x => {
+          if (!x.w) { if (enNum()) { if (conPan()) cierra(); else l = []; } l.push(x); return; }
+          const liga = LIGA.test(x.w[0]);
+          if (enNum() && conPan() && liga) cierra();            // "conchas 5 y …": el 5 ya es de las conchas
+          if (!palabras(x.w).length) return;
+          l.push(x); if (LIGA.test(x.w[x.w.length - 1])) cierra();   // "… y 3 bigotes": el 3 es de los bigotes
+        });
+        cierra();
+      });
       segs.forEach(sg => {
         while (sg.w.length && /^(y|mas|tambien)$/.test(sg.w[0])) sg.w.shift();
         while (sg.w.length && /^(y|mas|tambien)$/.test(sg.w[sg.w.length - 1])) sg.w.pop();
@@ -263,7 +306,7 @@
           if (p.length > 1 && p.every(x => { const r = resolver(x, sg.modo).r; return r.cod || r.conocida; })) partes = p;
         }
         partes.forEach((w, i) => {
-          const x = resolver(w, sg.modo), frase = w.filter(y => !NADA.has(y) || y === 'de').join(' ').replace(/^de /, ''), dicha = i ? null : sg.n;
+          const x = resolver(w, sg.modo), frase = w.filter(y => !NADA.has(y) || y === 'de').join(' ').replace(/^de /, ''), dicha = i === (sg.alFinal ? partes.length - 1 : 0) ? sg.n : null;
           let n = dicha;
           if (n === null && sg.modo === 'agregar') { n = pend || 1; pend = null; }
           const pr = x.r.cod && o.cat.find(p => p.cod === x.r.cod);
@@ -360,7 +403,7 @@
       $('vz_lista').innerHTML = v.lineas.length || vivo.html ? '<div class="vz-r enc"><span>Descripción</span><span>Cant.</span><span>Precio U.</span><span>Total</span></div>' + v.lineas.map(l => { const p = prod(l.cod);
         return '<button class="vz-r' + (l.cod === nueva ? ' nueva' : '') + '" data-a="linea" data-v="' + esc(l.cod) + '"><span>' + esc(p.nombre) + '</span><span>' + l.n + '</span><span>' + pesos(p.precio) + '</span><span>' + pesos(l.n * p.precio) + '</span></button>'; }).join('') + vivo.html
         : oyendo ? '<div class="vz-vacia vz-escucha"><b>' + (oyendo.mudo ? 'Todavía no te oigo' : 'Te escucho…') + '</b>' + (oyendo.mudo ? 'Habla más cerca del celular. Si sigue igual, revisa que el micrófono no esté apagado.' : 'Di la venta completa. Al terminar toca «Listo».') + '</div>'
-        : '<div class="vz-vacia"><b>Toca el micrófono y dicta la venta</b>«2 conchas de vainilla, 3 conos rellenos y una piernita azucarada»</div>';
+        : '<div class="vz-vacia"><b>Toca el micrófono y dicta la venta</b>«2 conchas de vainilla y 3 conos rellenos»<br>o «conchas de vainilla 2, conos rellenos 3»</div>';
       const n = piezas() + vivo.n; $('vz_piezas').textContent = n + (n === 1 ? ' pieza' : ' piezas'); $('vz_total').textContent = pesos(total() + vivo.t);
       if (vivo.html) $('vz_lista').scrollTop = 1e6;
       const m = teclas.split('x'), o = $('vz_oido'); o.className = teclas ? 'num' : '';
