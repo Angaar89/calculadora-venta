@@ -158,7 +158,7 @@
     const NUM = { un: 1, uno: 1, una: 1, otro: 1, otra: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
       veinte: 20, veintiun: 21, veintiuno: 21, veintiuna: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100 };
     // cómo se escribe distinto lo mismo: lo que cambia el reconocedor de voz, nombres cortados en el catálogo y otros nombres del mismo pan
-    const IGUAL = [[/\b[vb]olo ?[vb]an(es)?\b/g, 'volovan'], [/\byo yos?\b/g, 'yoyo'], [/\bchili ?dogs?\b/g, 'chilidog'], [/\b(cup ?cakes?|kekitos?)\b/g, 'quequito'], [/\b(biscuits?|bisqu?ets?|bizquets?)\b/g, 'bisquet'],
+    const IGUAL = [[/\bcon chas?\b/g, 'concha'], [/\b[vb]olo ?[vb]an(es)?\b/g, 'volovan'], [/\byo yos?\b/g, 'yoyo'], [/\bchili ?dogs?\b/g, 'chilidog'], [/\b(cup ?cakes?|kekitos?)\b/g, 'quequito'], [/\b(biscuits?|bisqu?ets?|bizquets?)\b/g, 'bisquet'],
       [/\b(croissants?|cruasan(es)?)\b/g, 'cuerno'], [/\b(cochinitos?|puerquitos?|marranos?)\b/g, 'marranito'], [/\bmini cuern(o|ito)s?\b/g, 'minicuernito'], [/\bpanquecitos?\b/g, 'panque'], [/\bnutela\b/g, 'nutella'], [/\bchispitas?\b/g, 'chispa'],
       [/\b(choco|chocolat|chocolates)\b/g, 'chocolate'], [/\bmantequi\b/g, 'mantequilla'], [/\benterera\b/g, 'entera'], [/\bsanta claro\b/g, 'santa clara'], [/\bmedia docena\b/g, '6'], [/\b(una )?docena y media\b/g, '18'], [/\b(un )?litro y medio\b/g, '1.5 l'], [/\bpar(es)? de\b/g, 'par']];
     const NADA = new Set('de del la las el los lo con c y a mas tambien por favor porfavor me da das dame deme quiero quisiera van va ser seria serian son es para llevar eh este esta ese pan panes otros otras pz pza pzas pieza piezas ml l litro litros kg kilo kilos ahi luego entonces cliente pago paga por cantidad'.split(' '));
@@ -251,7 +251,16 @@
       const resolver = (w, mod) => {
         const cat = mod === 'quitar' ? enCarrito : o.cat, q = palabras(w);
         if (w[0] === 'de' && cabeza && q.length) { const r = buscar([cabeza].concat(q), cat, o.alias); if (r.cod || r.conocida) return { r, q: [cabeza].concat(q) }; }
-        return { r: buscar(q, cat, o.alias), q };
+        const r = buscar(q, cat, o.alias);
+        if (r.cod || !cabeza || !q.length) return { r, q };
+        // el celular se comió el pan ("conchas de vainilla 4 chocolate 3") o lo oyó mal: vale el que se venía diciendo
+        const esPan = x => o.cat.some(p => parecido(x, p.w[0]) >= 0.85);
+        if (!esPan(q[0])) {
+          const c = buscar([cabeza].concat(q), cat, o.alias); if (c.cod || c.conocida) return { r: c, q: [cabeza].concat(q) };
+          const d = q.length > 1 && !o.cat.some(p => p.w.some(y => parecido(q[0], y))) ? buscar([cabeza].concat(q.slice(1)), cat, o.alias) : null;
+          if (d && d.cod) return { r: { opciones: [d.cod].concat(r.opciones.filter(x => x !== d.cod)).slice(0, 6), conocida: false }, q };   // sólo lo propone primero
+        }
+        return { r, q };
       };
       // ---- la cantidad puede ir antes ("5 conchas") o después ("conchas 5"), y se pueden mezclar ----
       const LIGA = /^(y|mas|tambien)$/, plural = w => { const x = w.find(y => !NADA.has(y)); return !!x && /s$/.test(x); };
@@ -324,7 +333,7 @@
     /** De varias versiones de lo que oyó el celular, la que deja menos dudas. */
     function mejor(textos, o) {
       let r = null;
-      textos.filter(Boolean).forEach(x => { const a = interpretar(x, o), malas = a.length ? a.filter(y => y.t === 'noesta' || (y.t === 'duda' && !y.conocida)).length : 9; if (!r || malas < r.malas) r = { texto: x, acciones: a, malas }; });
+      textos.filter(Boolean).forEach(x => { const a = interpretar(x, o), malas = a.length ? a.filter(y => y.t === 'noesta' || (y.t === 'duda' && !y.conocida)).length + a.filter(y => y.t === 'duda' && y.conocida).length * 0.3 : 9; if (!r || malas < r.malas) r = { texto: x, acciones: a, malas }; });
       return r || { texto: '', acciones: [] };
     }
     return { preparar, interpretar, mejor, clave, buscar: (t, cat) => { const q = palabras(limpio(t).split(' ')); if (!q.length) return cat.map(p => p.cod); const r = buscar(q, cat); return r.cod ? [r.cod].concat(cat.filter(p => p.cod !== r.cod && q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod)) : cat.filter(p => q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod); } };
@@ -453,7 +462,7 @@
       const d = dudas[0];
       if (!d) { if (v.cobrar && v.lineas.length) cobrar(v.cobrar === true ? '' : v.cobrar); v.cobrar = null; return; }
       mostrarHoja('<h3>' + (d.conocida ? '¿Cuál «' + esc(d.frase) + '»?' : 'No conozco «' + esc(d.frase) + '»') + '</h3><p>' + (d.modo === 'quitar' ? 'Elige cuál quitas.' : (d.n || 1) + (d.n > 1 ? ' piezas' : ' pieza') + (d.conocida ? '' : '. Elige qué pan es y lo recuerdo para la próxima.')) + '</p>' +
-        d.opciones.map(c => '<button class="vz-op" data-a="duda" data-v="' + esc(c) + '"><span>' + esc(prod(c).nombre) + '</span><span>' + pesos(prod(c).precio) + '</span></button>').join('') +
+        (oido ? '<p>Oí: «' + esc(oido) + '»</p>' : '') + d.opciones.map(c => '<button class="vz-op" data-a="duda" data-v="' + esc(c) + '"><span>' + esc(prod(c).nombre) + '</span><span>' + pesos(prod(c).precio) + '</span></button>').join('') +
         (d.modo === 'quitar' ? '' : '<button class="vz-op centro" data-a="dudaotro">Buscar otro producto</button>') + '<button class="vz-op rojo" data-a="omitir">No agregar</button>', () => { dudas.shift(); siguienteDuda(); });
     }
     function resolverDuda(c) {
