@@ -590,7 +590,7 @@
         };
         r.start(); vivo = true;
       };
-      oido = ''; oyendo = yo; esperar(12000); sordo = setTimeout(() => { yo.mudo = true; pintar(); }, 5000);
+      oido = ''; oyendo = yo; esperar(8000); sordo = setTimeout(() => { yo.mudo = true; pintar(); }, 5000);
       const abre = () => { if (hecho || cerrar) return; try { abrirlo(); pintar(); } catch (e) { yo.abort(); pintar(); escribir('No se pudo abrir el micrófono.'); } };
       if (hablaba) { pintar(); setTimeout(abre, 350); } else abre();   // si estaba hablando, primero suelta la bocina
     }
