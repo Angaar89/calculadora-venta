@@ -447,24 +447,23 @@
     // ---------- habla (29/12/2026) ----------
     // Nunca con el micrófono abierto: se oiría a sí misma. Si el celular no tiene voz en español se queda callada; todo sale también en pantalla.
     const HABLA = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
-    const audio = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch (e) { /* sólo iPhone reciente */ } };   // si no, después de dictar el iPhone habla bajito
     const espanol = () => { const l = HABLA.getVoices(), mx = l.filter(x => /^es[-_]MX/i.test(x.lang)); return { no: l.length > 0 && !l.some(x => /^es/i.test(x.lang)), voz: mx.find(x => /paulina|google|sabina/i.test(x.name)) || (mx.length ? null : l.find(x => /^es[-_](US|419)/i.test(x.lang)) || l.find(x => /^es/i.test(x.lang))) }; };
-    function callar() { clearTimeout(hablaT); clearTimeout(cambioT); if (!HABLA) return; if (HABLA.speaking || HABLA.pending) HABLA.cancel(); if (diciendo) { diciendo = null; audio('auto'); } }
+    function callar() { clearTimeout(hablaT); clearTimeout(cambioT); if (!HABLA) return; if (HABLA.speaking || HABLA.pending) HABLA.cancel(); diciendo = null; }
     function decir(t) {
       if (!HABLA) return;
       callar(); if (!lee('bocina', true)) return;
       hablaT = setTimeout(() => {   // un respiro para que el celular suelte el micrófono
         if (oyendo || !$('vz') || document.hidden) return;
         const e = espanol(); if (e.no) return;
-        const u = new SpeechSynthesisUtterance(t), fin = () => { if (diciendo === u) { diciendo = null; audio('auto'); } };
+        const u = new SpeechSynthesisUtterance(t), fin = () => { if (diciendo === u) diciendo = null; };
         u.lang = e.voz ? e.voz.lang.replace('_', '-') : 'es-MX'; if (e.voz) u.voice = e.voz; u.onend = u.onerror = fin;
-        diciendo = u; audio('playback'); HABLA.speak(u);
+        diciendo = u; HABLA.speak(u);
       }, 250);
     }
     function decirTotal(antes) { dicho = total(); decir((antes || '') + 'Son ' + VT.dinero(dicho)); }
     function decirCambio() { const c = Number(cobro && cobro.con) || 0, k = c - total(); if (k > 0) { cambioDicho = k; decir('Cambio: ' + VT.dinero(k)); } }
-    // El iPhone sólo deja hablar si la primera vez fue al tocar la pantalla. El toque que abre el micrófono no se usa, para no estorbarle.
-    document.addEventListener('click', e => { if (despierta || !HABLA || (!oyendo && e.target.closest && e.target.closest('[data-a="voz"]'))) return; despierta = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'es-MX'; HABLA.speak(u); }, true);
+    // El iPhone sólo deja hablar si la primera vez fue al tocar la pantalla. Los toques del micrófono (abrir o «Listo») no se usan: le quitarían el sonido. Se corta pronto para que no se quede ocupando el audio.
+    document.addEventListener('click', e => { if (despierta || !HABLA || !IPHONE || oyendo || (e.target.closest && e.target.closest('[data-a="voz"]'))) return; despierta = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'es-MX'; HABLA.speak(u); setTimeout(() => { if (!diciendo && !oyendo && (HABLA.speaking || HABLA.pending)) HABLA.cancel(); }, 400); }, true);
     document.addEventListener('visibilitychange', () => { if (document.hidden) callar(); });
 
     // ---------- lo que se dicta ----------
@@ -528,8 +527,8 @@
       if (oyendo) { oyendo.stop(); return; }
       const R = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!R) return escribir('Este navegador no escucha directamente.');
-      callar(); audio('auto');
-      let r = null, vivo = false, cerrar = false, sordo = 0, abrio = false, fallas = 0, hecho = false, error = '', callado = 0, partes = [], tramo = [];
+      const hablaba = !!HABLA && (HABLA.speaking || HABLA.pending); callar();
+      let r = null, vivo = false, cerrar = false, sordo = 0, abrio = false, fallas = 0, hecho = false, error = '', callado = 0, partes = [], tramo = [], paso = 'no abrió';
       const mejor = l => (l.length > 1 ? VT.mejor(l, opciones()).texto : l[0] || '').trim(), texto = () => partes.concat(tramo.map(mejor)).filter(Boolean).join(' ');
       const esperar = ms => { clearTimeout(callado); callado = setTimeout(() => yo.stop(), ms); };
       const terminar = () => {
@@ -542,7 +541,7 @@
         else if (error === 'atorado') escribir('El micrófono no respondió. Cierra el navegador por completo, vuelve a abrirlo e intenta otra vez.');
         else if (error === 'network') escribir('La voz necesita internet.');
         else if (v.cobrar) siguienteDuda();
-        else if (error !== 'aborted') { nota('No te escuché. Toca el micrófono e intenta otra vez.'); decir('No te escuché. Intenta otra vez'); }
+        else if (error !== 'aborted') { nota('No te escuché. Toca el micrófono e intenta otra vez.' + (api.ambiente === 'PRACTICA2' ? ' (código: ' + paso + (error ? ', ' + error : '') + ')' : '')); decir('No te escuché. Intenta otra vez'); }
       };
       const yo = {
         stop: () => { cerrar = true; clearTimeout(callado); if (!vivo) return terminar(); setTimeout(terminar, 1500); try { r.stop(); } catch (e) { terminar(); } },
@@ -557,7 +556,8 @@
           tramo = Array.from(e.results, x => Array.from(x, a => a.transcript)); oido = texto(); pintar(); esperar(PAUSA);
           if (e.results[e.results.length - 1].isFinal && VT.interpretar(oido, opciones()).some(a => a.t === 'grabar' || a.t === 'limpiar')) yo.stop();
         };
-        r.onstart = () => { abrio = true; fallas = 0; };
+        r.onstart = () => { abrio = true; fallas = 0; if (paso === 'no abrió') paso = 'abrió'; };
+        r.onaudiostart = () => { if (paso === 'abrió' || paso === 'no abrió') paso = 'con audio'; }; r.onspeechstart = () => { paso = 'oyó voz'; };   // hasta dónde llegó, para saber qué falla en cada celular
         r.onerror = e => { error = e.error; };
         r.onend = () => {
           vivo = false; if (hecho) return;
@@ -569,7 +569,8 @@
         r.start(); vivo = true;
       };
       oido = ''; oyendo = yo; esperar(12000); sordo = setTimeout(() => { yo.mudo = true; pintar(); }, 5000);
-      try { abrirlo(); pintar(); } catch (e) { yo.abort(); pintar(); escribir('No se pudo abrir el micrófono.'); }
+      const abre = () => { if (hecho || cerrar) return; try { abrirlo(); pintar(); } catch (e) { yo.abort(); pintar(); escribir('No se pudo abrir el micrófono.'); } };
+      if (hablaba) { pintar(); setTimeout(abre, 350); } else abre();   // si estaba hablando, primero suelta la bocina
     }
     function escribir(motivo) {
       mostrarHoja('<h3>Escribe o dicta con el teclado</h3><p>' + esc(motivo ? motivo + ' ' : '') + 'También puedes tocar el micrófono del teclado de tu celular.</p><input id="vz_txt" autocomplete="off" enterkeyhint="done" placeholder="2 conchas de vainilla y un bigote" aria-label="Venta"><button class="vz-op fuerte" data-a="leer">Agregar a la venta</button>');
