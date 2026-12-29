@@ -165,6 +165,7 @@
       [/\b(choco|chocolat|chocolates)\b/g, 'chocolate'], [/\bmantequi\b/g, 'mantequilla'], [/\benterera\b/g, 'entera'], [/\bsanta claro\b/g, 'santa clara'], [/\bmedia docena\b/g, '6'], [/\b(una )?docena y media\b/g, '18'], [/\b(un )?litro y medio\b/g, '1.5 l'], [/\bpar(es)? de\b/g, 'par']];
     const NADA = new Set('de del la las el los lo con c y a mas tambien por favor porfavor me da das dame deme quiero quisiera van va ser seria serian son es para llevar eh este esta ese pan panes otros otras pz pza pzas pieza piezas ml l litro litros kg kilo kilos ahi luego entonces cliente pago paga por cantidad'.split(' '));
     const OPCIONAL = new Set(['rellen', 'glasead', 'normal', 'variedad']);
+    const SABOR = new Set('chocolate vainill coco fres pina nuez cajet zarzamor'.split(' '));
     const UNIDAD = /^(pz|pzas?|piezas?|ml|l|litros?)$/, BEBIDA = /^(coca|cola|sprite|fresca|fanta|leche|agua)$/;
 
     const limpio = t => { let s = ' ' + String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d)[.](\d)/g, '$1·$2').replace(/[,;.]/g, ' , ').replace(/·/g, '.').replace(/(\d)([a-z])/g, '$1 $2').replace(/[^a-z0-9., ]/g, ' ').replace(/\s+/g, ' ') + ' ';
@@ -177,8 +178,10 @@
     const clave = t => palabras(limpio(t).split(' ')).join(' ');
 
     function distancia(a, b) { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const f = [i]; for (let j = 1; j <= b.length; j++) f[j] = Math.min(p[j] + 1, f[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = f; } return p[b.length]; }
-    function parecido(a, b) {
-      if (a === b) return 1;
+    // se compara lo mismo muchas veces mientras se dicta: sin memoria, un celular lento se atrasa con quien habla rápido
+    const vistos = new Map();
+    function parecido(a, b) { if (a === b) return 1; const k = a + '|' + b; let r = vistos.get(k); if (r === undefined) { if (vistos.size > 20000) vistos.clear(); r = compara(a, b); vistos.set(k, r); } return r; }
+    function compara(a, b) {
       if (/\d/.test(a + b)) return 0;
       const x = suena(a), y = suena(b), m = Math.min(a.length, b.length);
       if (x === y) return 0.97;
@@ -278,6 +281,22 @@
         }
         return mejorCorte;
       };
+      /** Dictado de corrido, sin decir números: "conchas de vainilla bigotes roles" son tres panes. Cada pedazo debe empezar como un pan y existir; si no, null. */
+      const esCabeza = x => !SABOR.has(x) && o.cat.some(p => parecido(x, p.w[0]) >= 0.85);
+      const separar = (w, mod) => {
+        const ini = w.map((x, i) => i).filter(i => i && w[i - 1] !== 'de' && !NADA.has(w[i]) && esCabeza(raiz(w[i])));
+        if (!ini.length || ini.length > 14) return null;
+        const cortes = [0].concat(ini, w.length), m = [{ v: 0, p: [] }];
+        for (let j = 1; j < cortes.length; j++) for (let i = 0; i < j; i++) {
+          if (!m[i]) continue;
+          const t = w.slice(cortes[i], cortes[j]); while (t.length && LIGA.test(t[t.length - 1])) t.pop();
+          if (!palabras(t).length || (!i && !esCabeza(palabras(t)[0]))) continue;
+          const r = resolver(t, mod).r; if (!r.cod && !r.conocida) continue;
+          const v = m[i].v + (r.cod ? 1 : 3) + 0.5;   // lo menos dudoso y en menos pedazos
+          if (!m[j] || v < m[j].v) m[j] = { v, p: m[i].p.concat([t]) };
+        }
+        const fin = m[cortes.length - 1]; return fin && fin.p.length > 1 ? fin.p : null;
+      };
       const repartir = (l, mod) => {   // l alterna números y panes
         const pon = (n, w, alFinal) => segs.push({ modo: mod, n, w, alFinal }), panes = l.filter(x => x.w), nums = l.filter(x => !x.w).map(x => x.n);
         if (!panes.length) { const p = segs[segs.length - 1]; if (nums.length && p && p.modo === mod && p.n === null && !l.nuevo) { p.n = nums[0]; p.alFinal = true; } return; }
@@ -318,6 +337,7 @@
           const p = sg.w.join(' ').split(/ (?:y|mas) /).map(x => x.split(' '));
           if (p.length > 1 && p.every(x => { const r = resolver(x, sg.modo).r; return r.cod || r.conocida; })) partes = p;
         }
+        if (partes.length === 1 && !entero.r.cod && !entero.r.conocida) partes = separar(sg.w, sg.modo) || partes;
         partes.forEach((w, i) => {
           const x = resolver(w, sg.modo), frase = w.filter(y => !NADA.has(y) || y === 'de').join(' ').replace(/^de /, ''), dicha = i === (sg.alFinal ? partes.length - 1 : 0) ? sg.n : null;
           let n = dicha;
@@ -332,6 +352,8 @@
       if (cobra) out.push({ t: 'grabar', metodo: metodo ? metodo.toUpperCase() : '' });
       return out;
     }
+    /** Junta los pedazos que se dictaron con pausas. "conchas 4" y pausa: el 4 ya es de las conchas. */
+    const juntar = l => l.filter(Boolean).reduce((s, x) => { if (!s) return x; const t = limpio(s.split(' , ').pop()).split(' '); return s + (t.length > 1 && numeroEn(t, t.length - 1) && !numeroEn(t, 0) ? ' , ' : ' ') + x; }, '');
     /** De varias versiones de lo que oyó el celular, la que deja menos dudas. */
     function mejor(textos, o) {
       let r = null;
@@ -339,7 +361,7 @@
       return r || { texto: '', acciones: [] };
     }
     // ---- lo que contesta en voz alta: frases cortas, porque el cliente está enfrente ----
-    const SABOR = new Set('chocolate vainill coco fres pina nuez cajet zarzamor'.split(' ')), cuantos = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+    const cuantos = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
     const dinero = n => { const c = Math.round(Number(n || 0) * 100), p = Math.floor(c / 100); return cuantos(p, 'peso', 'pesos') + (c % 100 ? ' con ' + cuantos(c % 100, 'centavo', 'centavos') : ''); };
     /** La pregunta de una duda. Pide el sabor sólo si es lo único que cambia entre las opciones. */
     const pregunta = (d, cat) => {
@@ -349,7 +371,7 @@
       const sabor = d.clave.split(' ').length === 1 && op.every(p => p.w[0] === op[0].w[0] && p.w.length > 1 && p.w.slice(1).every(x => SABOR.has(x)));
       return sabor ? '¿' + f + ' de qué sabor?' : f + ', ¿cuál? Selecciona de la lista';
     };
-    return { preparar, interpretar, mejor, clave, dinero, pregunta, buscar: (t, cat) => { const q = palabras(limpio(t).split(' ')); if (!q.length) return cat.map(p => p.cod); const r = buscar(q, cat); return r.cod ? [r.cod].concat(cat.filter(p => p.cod !== r.cod && q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod)) : cat.filter(p => q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod); } };
+    return { preparar, interpretar, mejor, juntar, clave, dinero, pregunta, buscar: (t, cat) => { const q = palabras(limpio(t).split(' ')); if (!q.length) return cat.map(p => p.cod); const r = buscar(q, cat); return r.cod ? [r.cod].concat(cat.filter(p => p.cod !== r.cod && q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod)) : cat.filter(p => q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod); } };
   })();
 </script>
 <script>
@@ -428,12 +450,12 @@
       const vivo = enVivo();
       $('vz_lista').innerHTML = v.lineas.length || vivo.html ? '<div class="vz-r enc"><span>Descripción</span><span>Cant.</span><span>Precio U.</span><span>Total</span></div>' + v.lineas.map(l => { const p = prod(l.cod);
         return '<button class="vz-r' + (l.cod === nueva ? ' nueva' : '') + '" data-a="linea" data-v="' + esc(l.cod) + '"><span>' + esc(p.nombre) + '</span><span>' + l.n + '</span><span>' + pesos(p.precio) + '</span><span>' + pesos(l.n * p.precio) + '</span></button>'; }).join('') + vivo.html
-        : oyendo ? '<div class="vz-vacia vz-escucha"><b>' + (oyendo.mudo ? 'Todavía no te oigo' : 'Te escucho…') + '</b>' + (oyendo.mudo ? 'Habla más cerca del celular. Si sigue igual, revisa que el micrófono no esté apagado.' : 'Di la venta completa. Al terminar toca «Listo».') + '</div>'
+        : oyendo ? '<div class="vz-vacia vz-escucha"><b>' + (oyendo.mudo ? 'Todavía no te oigo' : oyendo.listo ? 'Te escucho…' : 'Espera un momento…') + '</b>' + (oyendo.mudo ? 'Habla más cerca del celular. Si sigue igual, revisa que el micrófono no esté apagado.' : 'Di la venta completa. Al terminar toca «Listo».') + '</div>'
         : '<div class="vz-vacia"><b>Toca el micrófono y dicta la venta</b>«2 conchas de vainilla y 3 conos rellenos»<br>o «conchas de vainilla 2, conos rellenos 3»</div>';
       const n = piezas() + vivo.n; $('vz_piezas').textContent = n + (n === 1 ? ' pieza' : ' piezas'); $('vz_total').textContent = pesos(total() + vivo.t);
       if (vivo.html) $('vz_lista').scrollTop = 1e6;
       const m = teclas.split('x'), o = $('vz_oido'); o.className = teclas ? 'num' : '';
-      o.textContent = teclas ? m[0] + (m.length > 1 ? ' × clave ' + m[1] : '') : oyendo ? oido || 'Te escucho… al terminar toca «Listo»' : oido;
+      o.textContent = teclas ? m[0] + (m.length > 1 ? ' × clave ' + m[1] : '') : oyendo ? oido || (oyendo.listo ? 'Te escucho… al terminar toca «Listo»' : 'Abriendo el micrófono…') : oido;
       if ($('vz_voz').classList.toggle('oye', !!oyendo) !== !!$('vz_voz').querySelector('b')) $('vz_voz').innerHTML = oyendo ? '<b>Listo</b>' : '<i class="fa-solid fa-microphone"></i>'; $('vz_limpiar').disabled = $('vz_grabar').disabled = !v.lineas.length && !oyendo;
     }
     function nota(t, deshacer) {
@@ -529,7 +551,7 @@
       if (!R) return escribir('Este navegador no escucha directamente.');
       const hablaba = !!HABLA && (HABLA.speaking || HABLA.pending); callar();
       let r = null, vivo = false, cerrar = false, sordo = 0, abrio = false, fallas = 0, hecho = false, error = '', callado = 0, partes = [], tramo = [], paso = 'no abrió';
-      const mejor = l => (l.length > 1 ? VT.mejor(l, opciones()).texto : l[0] || '').trim(), texto = () => partes.concat(tramo.map(mejor)).filter(Boolean).join(' ');
+      const mejor = l => (l.length > 1 ? VT.mejor(l, opciones()).texto : l[0] || '').trim(), texto = () => VT.juntar(partes.concat(tramo.map(mejor)));
       const esperar = ms => { clearTimeout(callado); callado = setTimeout(() => yo.stop(), ms); };
       const terminar = () => {
         if (hecho) return;
@@ -553,10 +575,10 @@
         r.onresult = e => {
           if (hecho) return;
           clearTimeout(sordo); yo.mudo = false;
-          tramo = Array.from(e.results, x => Array.from(x, a => a.transcript)); oido = texto(); pintar(); esperar(PAUSA);
+          tramo = Array.from(e.results, x => (x.isFinal ? Array.from(x, a => a.transcript) : [x[0].transcript])); oido = texto(); pintar(); esperar(PAUSA);
           if (e.results[e.results.length - 1].isFinal && VT.interpretar(oido, opciones()).some(a => a.t === 'grabar' || a.t === 'limpiar')) yo.stop();
         };
-        r.onstart = () => { abrio = true; fallas = 0; if (paso === 'no abrió') paso = 'abrió'; };
+        r.onstart = () => { abrio = true; fallas = 0; if (!yo.listo) { yo.listo = true; pintar(); } if (paso === 'no abrió') paso = 'abrió'; };
         r.onaudiostart = () => { if (paso === 'abrió' || paso === 'no abrió') paso = 'con audio'; }; r.onspeechstart = () => { paso = 'oyó voz'; };   // hasta dónde llegó, para saber qué falla en cada celular
         r.onerror = e => { error = e.error; };
         r.onend = () => {
