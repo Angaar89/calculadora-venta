@@ -151,6 +151,9 @@
   .vz-op[aria-pressed="true"] { background: #fff7e0; box-shadow: inset 0 0 0 2px #d97706; }
   .vz .vz-op.rojo { color: #b91c1c; justify-content: center; background: none; } .vz .vz-op.fuerte { background: #0b1026; color: #fff; justify-content: center; min-height: 58px; font-size: 1.05rem; } .vz-op.centro { justify-content: center; background: none; color: var(--suave); } .vz-op:disabled { opacity: .4; cursor: default; }
   .vz-tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .vz-tres .vz-op { justify-content: center; padding: 10px 4px; font-size: .9rem; }
+  .vz-hoja .vz-pregunta { color: var(--tinta); font-size: 1.12rem; font-weight: 700; line-height: 1.3; margin: 0 0 10px; text-wrap: balance; }
+  .vz .vz-platica { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; margin-bottom: 12px; padding: 8px 16px 8px 8px; border: 0; border-radius: 18px; background: #0b1026; color: #fff; font-size: .98rem; font-weight: 600; text-align: left; } .vz-platica > .fa-solid { flex: none; width: 1.3em; height: 1.3em; margin: 0 4px 0 12px; background: #fbbf24; } .vz-platica > span { min-width: 0; max-height: 2.6em; overflow: hidden; line-height: 1.3; }
+  .vz .vz-platica.oye { background: #b91c1c; } .vz-platica.oye > .fa-solid { background: #fff; } .vz-platica .vz-ondas i { background: #fff; }
   .vz-cant { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 12px; } .vz-cant b { font-size: 3.6rem; font-weight: 700; line-height: 1.1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; } .vz-cant button { width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--nube); font-size: 1.7rem; font-weight: 500; } .vz-cant button:disabled { opacity: .4; }
   .vz-tec { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(46px, 7dvh); gap: 6px; margin-bottom: 14px; } .vz-tec button { border: 0; border-radius: 16px; background: none; font-size: 1.55rem; font-weight: 600; font-variant-numeric: tabular-nums; } .vz-tec button:active { background: var(--nube); } .vz-tec .op { font-size: 1.15rem; color: var(--suave); }
   .vz-hoja input { width: 100%; border: 0; border-radius: 16px; background: var(--nube); color: var(--tinta); padding: 16px; font: 600 1.05rem 'Inter', system-ui, sans-serif; margin-bottom: 10px; } .vz-hoja input::placeholder { color: #6b7287; font-weight: 500; }
@@ -175,7 +178,7 @@
     const SABOR = new Set('chocolate vainill coco fres pina nuez cajet zarzamor'.split(' '));
     const UNIDAD = /^(pz|pzas?|piezas?|ml|l|litros?)$/, BEBIDA = /^(coca|cola|sprite|fresca|fanta|leche|agua)$/;
 
-    const limpio = t => { let s = ' ' + String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d)[.](\d)/g, '$1·$2').replace(/[,;.]/g, ' , ').replace(/·/g, '.').replace(/(\d)([a-z])/g, '$1 $2').replace(/[^a-z0-9., ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    const limpio = t => { let s = ' ' + String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d),(\d{3})(?!\d)/g, '$1$2').replace(/(\d)[.](\d)/g, '$1·$2').replace(/[,;.]/g, ' , ').replace(/·/g, '.').replace(/(\d)([a-z])/g, '$1 $2').replace(/[^a-z0-9., ]/g, ' ').replace(/\s+/g, ' ') + ' ';
       IGUAL.forEach(x => { s = s.replace(x[0], x[1]); }); return s.trim(); };
     const raiz = w => { if (/\d/.test(w)) return w; let r = w; if (/[aeiou]ces$/.test(r)) r = r.slice(0, -3) + 'z'; else if (r.length > 4 && /[lrnd]es$/.test(r)) r = r.slice(0, -2); else if (r.length > 3 && /s$/.test(r)) r = r.slice(0, -1);
       return r.length >= 5 && /[ao]$/.test(r) ? r.slice(0, -1) : r; };
@@ -230,14 +233,16 @@
     }
 
     /**
-     * texto → acciones en orden: {t:'agregar'|'quitar', cod, n, alias} · {t:'duda', modo, frase, clave, n, opciones, conocida} · {t:'noesta', frase} · {t:'ultimo'} · {t:'limpiar'} · {t:'grabar', metodo}
+     * texto → acciones en orden: {t:'agregar'|'quitar', cod, n, alias} · {t:'duda', modo, frase, clave, n, opciones, conocida} · {t:'noesta', frase} · {t:'ultimo'} · {t:'limpiar'} · {t:'grabar', metodo, con}
      * o: { cat: preparar(...), alias: {clave: código}, carrito: [códigos], pendiente: cantidad tecleada antes de hablar }
      */
     function interpretar(texto, o) {
       let s = ' ' + limpio(texto) + ' '; const out = [];
       const corte = /\b(?:cancelar?|limpiar?|borrar?|eliminar?|quitar?)(?: (?:la|toda|toda la|esta))? (?:venta|cuenta|todo)\b|\bnueva venta\b|^ (?:cancelar?|limpiar?) $/g;
       if (corte.test(s)) { corte.lastIndex = 0; let fin = 0, m; while ((m = corte.exec(s))) fin = m.index + m[0].length; out.push({ t: 'limpiar' }); s = ' ' + s.slice(fin) + ' '; }
-      const metodo = (s.match(/\b(efectivo|transferencia|tarjeta)\b/) || [])[1];
+      const pg = s.match(/\b(?:paga|pagan|pago|cobrar?|cobrale|grabar?|guardar?|(?:en )?efectivo)\b.*$/), pagado = pg && pg[0].trim().split(/\s+/).every(esDinero) ? pago(pg[0]) : null, con = pagado && pagado.con >= 20 ? pagado.con : 0;   // «… y paga con un billete de 500»
+      if (con) s = s.slice(0, pg.index) + ' ';
+      const metodo = con ? 'efectivo' : (s.match(/\b(efectivo|transferencia|tarjeta)\b/) || [])[1];
       const cobro = /\b(?:grabar?|guardar?|cobrar?|cierra|cerrar|terminar?)(?: (?:la|esta))?(?: (?:venta|cuenta))?\b/g, cobra = !!metodo || cobro.test(s);
       cobro.lastIndex = 0;
       s = s.replace(cobro, ' , ').replace(/(?:\b(?:en|con|por|de) )?\b(?:efectivo|transferencia|tarjeta)\b/g, ' , ');
@@ -356,9 +361,45 @@
           else out.push({ t: 'duda', modo: sg.modo, frase, clave: x.q.join(' '), n, opciones: x.r.opciones, conocida: x.r.conocida });
         });
       });
-      if (cobra) out.push({ t: 'grabar', metodo: metodo ? metodo.toUpperCase() : '' });
+      if (cobra) out.push(Object.assign({ t: 'grabar', metodo: metodo ? metodo.toUpperCase() : '' }, con ? { con } : {}));
       return out;
     }
+    // ---- el cobro platicado (30/12/2026) ----
+    const CIENTOS = { cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900 };
+    const PIEZA = /^(billetes?|monedas?|piezas?)$/, UNO = /^(un|uno|una|otro|otra)$/;
+    const esDinero = w => /^\d+([.]\d+)?$/.test(w) || w in NUM || w in CIENTOS || PIEZA.test(w) || /^(mil|,|y|de|del|con|en|la|el|me|venta|cuenta|pesos?|centavos?|efectivo|paga|pagan|pago|cobrar?|cobrale|grabar?|guardar?|por favor|porfavor)$/.test(w);
+    /** Una cantidad de dinero desde t[i]: «500», «ciento cincuenta y dos», «dos mil». */
+    function cifra(t, i) {
+      if (/^\d+([.]\d+)?$/.test(t[i] || '')) return t[i + 1] === 'mil' ? { v: Number(t[i]) * 1000, k: 2 } : { v: Number(t[i]), k: 1 };
+      let v = 0, k = 0, piso = 1e9;
+      for (;;) {
+        const w = t[i + k];
+        if (w === 'mil' && !k) { v = 1000; piso = 1000; k++; continue; }
+        if (CIENTOS[w] && piso > 100) { v += CIENTOS[w]; piso = 100; k++; continue; }
+        if (w === 'y' && piso === 10 && NUM[t[i + k + 1]] < 10 && t[i + k + 2] !== 'de' && !PIEZA.test(t[i + k + 2] || '')) { v += NUM[t[i + k + 1]]; k += 2; break; }
+        const x = NUM[w]; if (!x || x > 99 || piso <= 10 || (UNO.test(w) && !v)) break;
+        v += x; k++; if (x >= 20 && x % 10 === 0) { piso = 10; continue; } break;
+      }
+      if (k && v < 1000 && t[i + k] === 'mil') { const r = cifra(t, i + k + 1), mas = r && r.v < 1000 ? r : { v: 0, k: 0 }; return { v: v * 1000 + mas.v, k: k + 1 + mas.k }; }
+      return k ? { v, k } : null;
+    }
+    /** Lo que se contesta al cobrar: con qué paga, con cuánto, y sí o no. «Dos billetes de 200» son 400. */
+    function pago(texto) {
+      const s = ' ' + limpio(texto) + ' '; let t = s.trim().split(/\s+/).filter(w => w && w !== ','), con = 0;
+      const metodo = /\b(transfer|transferencia|transfiere|transfirio|deposito|spei)\b/.test(s) ? 'TRANSFERENCIA' : /\b(tarjeta|terminal|credito|debito)\b/.test(s) ? 'TARJETA' : /\b(efectivo|cash)\b/.test(s) ? 'EFECTIVO' : '';
+      const p = Math.max(...['paga', 'pagan', 'pago', 'da', 'dan', 'dio'].map(w => t.lastIndexOf(w))); if (p >= 0 && t.slice(p).some((w, i) => cifra(t, p + i))) t = t.slice(p + 1);   // «son 123 y paga con 200»: cuenta el 200
+      if (!/\bcambio\b/.test(s)) for (let i = 0; i < t.length; i++) {
+        const c = cifra(t, i); if (!c) continue;
+        let j = i + c.k; const j0 = j; if (PIEZA.test(t[j] || '')) j++; if (t[j] === 'de') j++;
+        const d = j > j0 && c.v <= 20 ? cifra(t, j) : null;
+        if (d) { con += c.v * d.v; i = j + d.k - 1; } else { con += /^centavos?$/.test(t[i + c.k] || '') ? c.v / 100 : c.v; i += c.k - 1; }
+      }
+      return { metodo, con: con > 0 && con <= 20000 ? con : 0, exacto: /\b(exact[oa]|justo|cabal|completo|sin cambio)\b/.test(s),
+        si: /\b(si|sip|ok|okay|okey|claro|correcto|listo|sale|dale|adelante|perfecto|asi es|esta bien|graba|grabar|grabala|guarda|guardar|guardala|cobrala)\b/.test(s), no: /\b(no|nel|mal|incorrecto)\b/.test(s), graba: /\b(graba|grabar|grabala|guarda|guardar|guardala|cobrala)\b/.test(s),
+        salir: /\b(cancela|cancelar|regresa|regresar|espera|esperame|seguir|sigue)\b/.test(s), venta: /\b(agrega|agregar|agregale|ponle|anade|quita|quitar|quitale)\b/.test(s) };
+    }
+    const pagoSirve = p => !!(p.metodo || p.con || p.exacto || p.si || p.no || p.salir || p.venta);
+
     /** Junta los pedazos que se dictaron con pausas. "conchas 4" y pausa: el 4 ya es de las conchas. */
     const juntar = l => l.filter(Boolean).reduce((s, x) => { if (!s) return x; const t = limpio(s.split(' , ').pop()).split(' '); return s + (t.length > 1 && numeroEn(t, t.length - 1) && !numeroEn(t, 0) ? ' , ' : ' ') + x; }, '');
     /** De varias versiones de lo que oyó el celular, la que deja menos dudas. */
@@ -378,7 +419,7 @@
       const sabor = d.clave.split(' ').length === 1 && op.every(p => p.w[0] === op[0].w[0] && p.w.length > 1 && p.w.slice(1).every(x => SABOR.has(x)));
       return sabor ? '¿' + f + ' de qué sabor?' : f + ', ¿cuál? Selecciona de la lista';
     };
-    return { preparar, interpretar, mejor, juntar, clave, dinero, pregunta, buscar: (t, cat) => { const q = palabras(limpio(t).split(' ')); if (!q.length) return cat.map(p => p.cod); const r = buscar(q, cat); return r.cod ? [r.cod].concat(cat.filter(p => p.cod !== r.cod && q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod)) : cat.filter(p => q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod); } };
+    return { preparar, interpretar, pago, pagoSirve, mejor, juntar, clave, dinero, pregunta, buscar: (t, cat) => { const q = palabras(limpio(t).split(' ')); if (!q.length) return cat.map(p => p.cod); const r = buscar(q, cat); return r.cod ? [r.cod].concat(cat.filter(p => p.cod !== r.cod && q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod)) : cat.filter(p => q.every(w => p.w.some(x => x.startsWith(w) || parecido(w, x)))).map(p => p.cod); } };
   })();
 </script>
 <script>
@@ -394,7 +435,7 @@
     const lee = (k, def) => { try { const x = localStorage.getItem(llave(k)); return x ? JSON.parse(x) : k in mem ? mem[k] : def; } catch (e) { return k in mem ? mem[k] : def; } };
     const pon = (k, v) => { mem[k] = v; try { localStorage.setItem(llave(k), JSON.stringify(v)); return true; } catch (e) { return false; } };
     const dia = () => { const d = new Date(Date.now() - 3 * 3600000), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
-    let base = null, cat = [], v = { lineas: [] }, oido = '', oyendo = null, dudas = [], hoja = null, cobro = null, previo = null, notaT = 0, enviando = false, reloj = 0, nueva = '', diciendo = null, hablaT = 0, despierta = false, dicho = 0, cambioDicho = 0, cambioT = 0, aviso = '';
+    let base = null, cat = [], v = { lineas: [] }, oido = '', oyendo = null, dudas = [], hoja = null, cobro = null, previo = null, notaT = 0, enviando = false, reloj = 0, nueva = '', diciendo = null, hablaT = 0, hablaTope = 0, cobroPendiente = null, despierta = false, dicho = 0, cambioDicho = 0, cambioT = 0, aviso = '';
 
     const prod = c => cat.find(p => p.cod === c);
     const total = () => v.lineas.reduce((s, l) => s + l.n * prod(l.cod).precio, 0), piezas = () => v.lineas.reduce((s, l) => s + l.n, 0);
@@ -440,7 +481,7 @@
     const renglon = (n, nombre, abajo, monto) => '<i>' + n + '</i><span>' + esc(nombre) + '<small>' + abajo + '</small></span><b>' + monto + '</b>';
     /** Lo que va entendiendo mientras se dicta: se ve en la lista, pero entra a la venta hasta que se cierra el micrófono. */
     function enVivo() {
-      const x = { html: '', n: 0, t: 0 }; if (!oyendo || !oido) return x;
+      const x = { html: '', n: 0, t: 0 }; if (!oyendo || oyendo.cobro || !oido) return x;
       VT.interpretar(oido, opciones()).forEach(a => {
         if (a.t === 'agregar') { const p = prod(a.cod), k = a.n || 1; x.n += k; x.t += k * p.precio; x.html += '<div class="vz-r viva">' + renglon(k, p.nombre, pesos(p.precio) + ' cada uno', pesos(k * p.precio)) + '</div>'; }
         else if (a.t === 'duda' && a.frase && a.modo !== 'quitar') x.html += '<div class="vz-r viva">' + renglon(a.n || 1, '¿' + a.frase + '?', 'Al terminar eliges cuál', '') + '</div>';
@@ -464,36 +505,40 @@
       if (vivo.html) $('vz_lista').scrollTop = 1e6;
       $('vz').classList.toggle('listo', !!(oyendo && oyendo.listo));
       $('vz_oido').textContent = !oyendo ? (oido ? 'Oí: «' + corto(oido) + '»' : '') : oido ? corto(oido) : oyendo.listo ? 'Al terminar toca «Listo»' : 'Abriendo el micrófono…';
-      if ($('vz_voz').classList.toggle('oye', !!oyendo) !== !!$('vz_voz').querySelector('b')) $('vz_voz').innerHTML = oyendo ? '<b>Listo</b>' : '<i class="fa-solid fa-microphone"></i>'; $('vz_grabar').disabled = !v.lineas.length && !oyendo;
+      if ($('vz_voz').classList.toggle('oye', !!oyendo) !== !!$('vz_voz').querySelector('b')) $('vz_voz').innerHTML = oyendo ? '<b>Listo</b>' : '<i class="fa-solid fa-microphone"></i>'; $('vz_grabar').disabled = !v.lineas.length && !oyendo; pintaPlatica();
     }
     function nota(t, deshacer) {
       if (!$('vz_nota')) return;
       $('vz_nota').innerHTML = '<div class="vz-nota' + (hoja ? ' arriba' : '') + '" role="status"><span>' + esc(t) + '</span>' + (deshacer ? '<button data-a="deshacer">Deshacer</button>' : '') + '</div>';
       clearTimeout(notaT); notaT = setTimeout(() => { if ($('vz_nota')) $('vz_nota').innerHTML = ''; }, deshacer ? 7000 : 4000);
     }
-    function mostrarHoja(html, alCerrar, alta) { hoja = { alCerrar }; $('vz_nota').innerHTML = ''; $('vz_hoja').innerHTML = '<div class="vz-fondo"><div class="vz-hoja' + (alta ? ' alta' : '') + '" role="dialog" aria-modal="true">' + html + '</div></div>'; }
-    function cerrarHoja(sinAviso) { const h = hoja; hoja = null; if ($('vz_hoja')) $('vz_hoja').innerHTML = ''; if (h && h.alCerrar && !sinAviso) h.alCerrar(); }
+    function mostrarHoja(html, alCerrar, alta) { sinOirCobro(); hoja = { alCerrar }; $('vz_nota').innerHTML = ''; $('vz_hoja').innerHTML = '<div class="vz-fondo"><div class="vz-hoja' + (alta ? ' alta' : '') + '" role="dialog" aria-modal="true">' + html + '</div></div>'; }
+    function sinOirCobro() { if (oyendo && oyendo.cobro) oyendo.abort(); }
+    function cerrarHoja(sinAviso) { const h = hoja; hoja = null; sinOirCobro(); if (h && h.cobro) callar(); if ($('vz_hoja')) $('vz_hoja').innerHTML = ''; if (h && h.alCerrar && !sinAviso) h.alCerrar(); }
 
     // ---------- habla (29/12/2026) ----------
     // Nunca con el micrófono abierto: se oiría a sí misma. Si el celular no tiene voz en español se queda callada; todo sale también en pantalla.
     const HABLA = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
     const espanol = () => { const l = HABLA.getVoices(), mx = l.filter(x => /^es[-_]MX/i.test(x.lang)); return { no: l.length > 0 && !l.some(x => /^es/i.test(x.lang)), voz: mx.find(x => /paulina|google|sabina/i.test(x.name)) || (mx.length ? null : l.find(x => /^es[-_](US|419)/i.test(x.lang)) || l.find(x => /^es/i.test(x.lang))) }; };
-    function callar() { clearTimeout(hablaT); clearTimeout(cambioT); if (!HABLA) return; if (HABLA.speaking || HABLA.pending) HABLA.cancel(); diciendo = null; }
-    function decir(t) {
-      if (!HABLA) return;
-      callar(); if (!lee('bocina', true)) return;
+    function callar() { clearTimeout(hablaT); clearTimeout(hablaTope); clearTimeout(cambioT); if (!HABLA) return; if (HABLA.speaking || HABLA.pending) HABLA.cancel(); diciendo = null; }
+    /** luego: lo que sigue al terminar de hablar (abrir el micrófono en el cobro). Algunos celulares no avisan que terminaron: por eso hay un tope. */
+    function decir(t, luego) {
+      const sigue = ms => { if (luego) hablaT = setTimeout(luego, ms); };
+      if (!HABLA) return sigue(150);
+      callar(); if (!lee('bocina', true)) return sigue(150);
       hablaT = setTimeout(() => {   // un respiro para que el celular suelte el micrófono
         if (oyendo || !$('vz') || document.hidden) return;
-        const e = espanol(); if (e.no) return;
-        const u = new SpeechSynthesisUtterance(t), fin = () => { if (diciendo === u) diciendo = null; };
+        const e = espanol(); if (e.no) return sigue(0);
+        const u = new SpeechSynthesisUtterance(t), fin = () => { if (diciendo !== u) return; diciendo = null; clearTimeout(hablaTope); sigue(350); };   // 350 ms: que no se oiga a sí misma
         u.lang = e.voz ? e.voz.lang.replace('_', '-') : 'es-MX'; if (e.voz) u.voice = e.voz; u.onend = u.onerror = fin;
         diciendo = u; HABLA.speak(u);
+        if (luego) hablaTope = setTimeout(() => { if (diciendo === u) { fin(); HABLA.cancel(); } }, 3000 + t.length * 110);
       }, 250);
     }
     function decirTotal(antes) { dicho = total(); decir((antes || '') + 'Son ' + VT.dinero(dicho)); }
     function decirCambio() { const c = Number(cobro && cobro.con) || 0, k = c - total(); if (k > 0) { cambioDicho = k; decir('Cambio: ' + VT.dinero(k)); } }
     // El iPhone sólo deja hablar si la primera vez fue al tocar la pantalla. Los toques del micrófono (abrir o «Listo») no se usan: le quitarían el sonido. Se corta pronto para que no se quede ocupando el audio.
-    document.addEventListener('click', e => { if (despierta || !HABLA || !IPHONE || oyendo || (e.target.closest && e.target.closest('[data-a="voz"]'))) return; despierta = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'es-MX'; HABLA.speak(u); setTimeout(() => { if (!diciendo && !oyendo && (HABLA.speaking || HABLA.pending)) HABLA.cancel(); }, 400); }, true);
+    document.addEventListener('click', e => { if (despierta || !HABLA || !IPHONE || oyendo || (e.target.closest && e.target.closest('[data-a="voz"],[data-a="contestar"]'))) return; despierta = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'es-MX'; HABLA.speak(u); setTimeout(() => { if (!diciendo && !oyendo && (HABLA.speaking || HABLA.pending)) HABLA.cancel(); }, 400); }, true);
     document.addEventListener('visibilitychange', () => { if (document.hidden) callar(); });
 
     // ---------- lo que se dicta ----------
@@ -523,13 +568,13 @@
       if (!r.acciones.length) nota('No entendí ningún producto. Intenta otra vez.');
       else if (noEsta.length) nota('No está en la venta: ' + noEsta.join(', '));
       else if (quito) nota('Listo, se quitó.', true);
-      if (cobra) v.cobrar = cobra.metodo || true;
+      if (cobra) v.cobrar = cobra;
       if (!r.acciones.length && !v.cobrar) { decir(aviso + 'Intenta otra vez'); aviso = ''; return; }
       siguienteDuda();
     }
     function siguienteDuda() {
       const d = dudas[0];
-      if (!d) { if (v.lineas.length) decirTotal(aviso); else if (aviso) decir(aviso); aviso = ''; if (v.cobrar && v.lineas.length) cobrar(v.cobrar === true ? '' : v.cobrar); v.cobrar = null; return; }
+      if (!d) { const c = v.cobrar, a = aviso; v.cobrar = null; aviso = ''; if (c && v.lineas.length) cobrar(c.metodo, c.con, a); else if (v.lineas.length) decirTotal(a); else if (a) decir(a); return; }
       mostrarHoja('<h3>' + (d.conocida ? '¿Cuál «' + esc(d.frase) + '»?' : 'No conozco «' + esc(d.frase) + '»') + '</h3><p>' + (d.modo === 'quitar' ? 'Elige cuál quitas.' : (d.n || 1) + (d.n > 1 ? ' piezas' : ' pieza') + (d.conocida ? '' : '. Elige qué pan es y lo recuerdo para la próxima.')) + '</p>' +
         (oido ? '<p>Oí: «' + esc(oido) + '»</p>' : '') + d.opciones.map(c => '<button class="vz-op" data-a="duda" data-v="' + esc(c) + '"><span>' + esc(prod(c).nombre) + '</span><span>' + pesos(prod(c).precio) + '</span></button>').join('') +
         (d.modo === 'quitar' ? '' : '<button class="vz-op centro" data-a="dudaotro">Buscar otro producto</button>') + '<button class="vz-op rojo" data-a="omitir">No agregar</button>', () => { dudas.shift(); siguienteDuda(); });
@@ -553,18 +598,20 @@
     const ANDROID = /Android/.test(navigator.userAgent), PAUSA = 5000;   // cuánto silencio aguanta antes de cerrarse solo
     // Se queda abierto entre producto y producto: si el navegador corta en una pausa, se vuelve a abrir y junta los pedazos.
     // Se cierra al tocarlo, al decir "graba venta" o "cancela venta", o tras PAUSA de silencio.
-    function voz() {
+    function voz(paraCobro) {
       if (oyendo) { oyendo.stop(); return; }
       const R = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!R) return escribir('Este navegador no escucha directamente.');
       const hablaba = !!HABLA && (HABLA.speaking || HABLA.pending); callar();
       let r = null, vivo = false, cerrar = false, sordo = 0, abrio = false, fallas = 0, hecho = false, error = '', callado = 0, partes = [], tramo = [], paso = 'no abrió';
-      const mejor = l => (l.length > 1 ? VT.mejor(l, opciones()).texto : l[0] || '').trim(), texto = () => VT.juntar(partes.concat(tramo.map(mejor)));
+      const mejor = l => (l.length < 2 ? l[0] || '' : paraCobro ? l.find(x => VT.pagoSirve(VT.pago(x))) || l[0] : VT.mejor(l, opciones()).texto).trim(), texto = () => { const l = partes.concat(tramo.map(mejor)); return paraCobro ? l.filter(Boolean).join(' ') : VT.juntar(l); };
+      const contestado = () => { const p = VT.pago(texto()); return VT.pagoSirve(p) && (p.venta || !(p.con && p.con < total())); };   // «dos…» todavía no es la respuesta completa
       const esperar = ms => { clearTimeout(callado); callado = setTimeout(() => yo.stop(), ms); };
       const terminar = () => {
         if (hecho) return;
         hecho = true; clearTimeout(callado); clearTimeout(sordo); oyendo = null; if (!$('vz')) return;
         const t = texto(); oido = ''; pintar();
+        if (paraCobro) return oirCobro(t, error);
         if (t) return aplicar(VT.mejor([t], opciones()));
         if (IPHONE && /not-allowed|audio-capture|language/.test(error)) escribir('Para dictar en iPhone abre la página en Safari, permite el micrófono y activa el Dictado en Ajustes → General → Teclado.');
         else if (/not-allowed|audio-capture|language/.test(error)) escribir('El micrófono no está permitido en esta página.');
@@ -574,6 +621,7 @@
         else if (error !== 'aborted') { nota('No te escuché. Toca el micrófono e intenta otra vez.' + (api.ambiente === 'PRACTICA2' ? ' (código: ' + paso + (error ? ', ' + error : '') + ')' : '')); decir('No te escuché. Intenta otra vez'); }
       };
       const yo = {
+        cobro: !!paraCobro,
         stop: () => { cerrar = true; clearTimeout(callado); if (!vivo) return terminar(); setTimeout(terminar, 1500); try { r.stop(); } catch (e) { terminar(); } },
         abort: () => { hecho = true; clearTimeout(callado); clearTimeout(sordo); oyendo = null; try { r.abort(); } catch (e) { /* ya terminó */ } }
       };
@@ -583,7 +631,8 @@
         r.onresult = e => {
           if (hecho) return;
           clearTimeout(sordo); yo.mudo = false;
-          tramo = Array.from(e.results, x => (x.isFinal ? Array.from(x, a => a.transcript) : [x[0].transcript])); oido = texto(); pintar(); esperar(PAUSA);
+          tramo = Array.from(e.results, x => (x.isFinal ? Array.from(x, a => a.transcript) : [x[0].transcript])); oido = texto(); pintar(); esperar(!paraCobro ? PAUSA : contestado() ? 1500 : 2200);
+          if (paraCobro) { if (e.results[e.results.length - 1].isFinal && contestado()) yo.stop(); return; }
           if (e.results[e.results.length - 1].isFinal && VT.interpretar(oido, opciones()).some(a => a.t === 'grabar' || a.t === 'limpiar')) yo.stop();
         };
         r.onstart = () => { abrio = true; fallas = 0; if (!yo.listo) { yo.listo = true; pintar(); } if (paso === 'no abrió') paso = 'abrió'; };
@@ -593,13 +642,13 @@
           vivo = false; if (hecho) return;
           if (!abrio && !tramo.length && !error && ++fallas > 1) error = 'atorado';   // el navegador lo cierra sin abrirlo: insistir no sirve
           partes = partes.concat(tramo.map(mejor)); tramo = [];
-          if (cerrar || /not-allowed|audio-capture|language|network|aborted|atorado/.test(error)) return terminar();
+          if (cerrar || (paraCobro && contestado()) || /not-allowed|audio-capture|language|network|aborted|atorado/.test(error)) return terminar();
           error = ''; setTimeout(() => { if (!hecho && !cerrar) try { abrirlo(); } catch (e) { terminar(); } }, fallas ? 400 : 60);
         };
         r.start(); vivo = true;
       };
       oido = ''; oyendo = yo; esperar(8000); sordo = setTimeout(() => { yo.mudo = true; pintar(); }, 5000);
-      const abre = () => { if (hecho || cerrar) return; try { abrirlo(); pintar(); } catch (e) { yo.abort(); pintar(); escribir('No se pudo abrir el micrófono.'); } };
+      const abre = () => { if (hecho || cerrar) return; try { abrirlo(); pintar(); } catch (e) { yo.abort(); pintar(); if (paraCobro) oirCobro('', 'not-allowed'); else escribir('No se pudo abrir el micrófono.'); } };
       if (hablaba) { pintar(); setTimeout(abre, 350); } else abre();   // si estaba hablando, primero suelta la bocina
     }
     function escribir(motivo) {
@@ -643,16 +692,63 @@
     }
 
     // ---------- cobrar y grabar ----------
-    function cobrar(metodo) { if (!v.punto) { puntos(true); return; } cobro = { metodo: metodo || '', con: '' }; cambioDicho = 0; pintaCobro(); if (total() !== dicho) decirTotal(); }
+    // Se platica: «¿Cómo paga?» → «con un billete de 500» → «Su cambio es de 377 pesos. ¿La grabo?» → «sí». Los botones siguen sirviendo; al tocar uno manda el dedo y se deja de preguntar.
+    const OYE = window.SpeechRecognition || window.webkitSpeechRecognition;
+    function cobrar(metodo, con, antes) {
+      if (!v.punto) { cobroPendiente = [metodo, con, antes]; puntos(true); return; }
+      cobro = { metodo: metodo || '', con: con || '', platica: !!(OYE && HABLA && lee('bocina', true)), fallas: 0 }; cambioDicho = 0;
+      const son = (antes || '') + 'Son ' + VT.dinero(total()) + '. ';
+      if (OYE) preguntar(son); else { pintaCobro(); if (antes || total() !== dicho) decir(son); }
+      dicho = total();
+    }
+    function preguntar(antes) {
+      const este = cobro, t = total(), con = Number(este.con) || 0, k = Math.round((con - t) * 100) / 100; let q;
+      if (!este.metodo) { este.paso = 'como'; q = '¿Cómo paga?'; }
+      else if (este.metodo !== 'EFECTIVO') { este.paso = 'grabo'; q = 'Con ' + METODOS[este.metodo].toLowerCase() + '. ¿La grabo?'; }
+      else if (!con && !este.sinMonto) { este.paso = 'cuanto'; q = '¿Con cuánto paga?'; }
+      else if (con && k < 0) { este.paso = 'cuanto'; q = 'Faltan ' + VT.dinero(-k) + '. ¿Con cuánto paga?'; }
+      else { este.paso = 'grabo'; q = (k > 0 && con ? 'Ok, su cambio es de ' + VT.dinero(k) : con ? 'Ok, paga exacto' : 'En efectivo') + '. ¿La grabo?'; if (k > 0 && con) cambioDicho = k; }
+      este.pregunta = q; pintaCobro();
+      decir((antes || '') + q, () => { if (hoja && hoja.cobro === este && este.platica && !oyendo && !document.hidden) voz(true); });
+    }
+    /** Lo que contestó. Si dos veces seguidas no se entiende o no se oye, deja de preguntar y se sigue con los botones. */
+    function oirCobro(t, error) {
+      if (!hoja || hoja.cobro !== cobro) return;
+      const c = cobro, p = VT.pago(t), grabo = c.paso === 'grabo';
+      if (/not-allowed|audio-capture|language|network|atorado/.test(error || '') && !t) { c.platica = false; pintaPlatica(); return nota(error === 'network' ? 'La voz necesita internet. Elige en la pantalla.' : 'Toca «Contestar con la voz» o elige en la pantalla.'); }
+      if (t) v.dictado = ((v.dictado ? v.dictado + ' | ' : '') + t).slice(0, 500);
+      if (p.venta) { cerrarHoja(true); return aplicar(VT.mejor([t], opciones())); }
+      if (p.salir) { cerrarHoja(); return decir('Ok, sigue la venta'); }
+      const igual = (!p.metodo || p.metodo === c.metodo) && (!p.con || p.con === Number(c.con));
+      if (grabo && p.si && !p.no && igual) return grabar();
+      if (p.metodo && p.metodo !== 'EFECTIVO') { c.metodo = p.metodo; c.con = ''; }
+      else if (p.con || p.exacto) { c.metodo = 'EFECTIVO'; c.con = p.con || total(); }
+      else if (p.metodo) { c.metodo = 'EFECTIVO'; if (grabo) c.con = ''; c.sinMonto = p.graba; }
+      else if (grabo && p.no) { c.metodo = c.con = ''; c.sinMonto = false; }
+      else if (c.paso === 'cuanto' && p.graba && !Number(c.con)) c.sinMonto = true;
+      else {
+        if (++c.fallas < 2) return preguntar(t ? 'No entendí. ' : 'No te escuché. ');
+        c.fallas = 0; c.platica = false; pintaPlatica(); return decir('Elige en la pantalla');
+      }
+      c.fallas = 0; preguntar();
+    }
+    function pintaPlatica() {
+      const b = $('vz_platica'); if (!b) return; const oye = !!(oyendo && oyendo.cobro);
+      b.classList.toggle('oye', oye); $('vz_platica_t').textContent = !oye ? 'Contestar con la voz' : oido ? corto(oido) : oyendo.listo ? 'Te escucho…' : 'Abriendo el micrófono…';
+    }
+    function contestar() { if (oyendo) return oyendo.stop(); callar(); cobro.platica = true; cobro.fallas = 0; voz(true); }
+    const manda = f => { cobro.platica = false; callar(); f(); cobro.sinMonto = false; cobro.pregunta = ''; pintaCobro(); };   // se tocó un botón
     function pintaCobro() {
       const t = total(), con = Number(cobro.con) || 0, billetes = [50, 100, 200, 500].filter(b => b >= t).slice(0, 3);
-      mostrarHoja('<h3>Cobrar ' + pesos(t) + '</h3><p>' + esc(v.punto) + '</p><div class="vz-tres">' + Object.keys(METODOS).map(m => '<button class="vz-op" data-a="metodo" data-v="' + m + '" aria-pressed="' + (cobro.metodo === m) + '">' + METODOS[m] + '</button>').join('') + '</div>' +
+      mostrarHoja('<h3>Cobrar ' + pesos(t) + '</h3><p>' + esc(v.punto) + '</p>' + (OYE ? (cobro.pregunta ? '<p class="vz-pregunta" role="status">' + esc(cobro.pregunta) + '</p>' : '') + '<button class="vz-platica" data-a="contestar" id="vz_platica"><i class="fa-solid fa-microphone"></i><div class="vz-ondas" aria-hidden="true"><i></i><i></i><i></i><i></i></div><span id="vz_platica_t"></span></button>' : '') + '<div class="vz-tres">' + Object.keys(METODOS).map(m => '<button class="vz-op" data-a="metodo" data-v="' + m + '" aria-pressed="' + (cobro.metodo === m) + '">' + METODOS[m] + '</button>').join('') + '</div>' +
         (cobro.metodo === 'EFECTIVO' ? '<p style="margin:8px 0 6px">¿Con cuánto paga? (opcional)</p>' + (billetes.length ? '<div class="vz-tres">' + billetes.map(b => '<button class="vz-op" data-a="billete" data-v="' + b + '" aria-pressed="' + (con === b) + '">$' + b + '</button>').join('') + '</div>' : '') +
           '<input id="vz_con" type="number" inputmode="decimal" min="0" placeholder="Otra cantidad" aria-label="Con cuánto paga" value="' + esc(cobro.con) + '"><h3 id="vz_cambio" style="text-align:center;min-height:28px;margin-bottom:10px"></h3>' : '') +
         '<button class="vz-op fuerte" data-a="grabar"' + (cobro.metodo ? '' : ' disabled') + '>Grabar venta</button><button class="vz-op centro" data-a="cerrar">Seguir agregando</button>');
+      hoja.cobro = cobro; pintaPlatica();
+      if ($('vz_con')) $('vz_con').addEventListener('focus', () => { cobro.platica = false; sinOirCobro(); callar(); pintaPlatica(); });
       if ($('vz_con')) { $('vz_con').addEventListener('input', e => { cobro.con = e.target.value; cambio(); clearTimeout(cambioT); cambioT = setTimeout(decirCambio, 1000); }); cambio(); }
     }
-    function cambio() { const c = Number(cobro.con) || 0, t = total(); $('vz_cambio').textContent = !c ? '' : c < t ? 'Faltan ' + pesos(t - c) : 'Cambio: ' + pesos(c - t); }
+    function cambio() { const c = Number(cobro.con) || 0, t = total(); $('vz_cambio').textContent = !c ? '' : c === t ? 'Paga exacto' : c < t ? 'Faltan ' + pesos(t - c) : 'Cambio: ' + pesos(c - t); }
     function grabar() {
       if (!cobro || !cobro.metodo || !v.lineas.length) return;
       const con = cobro.metodo === 'EFECTIVO' ? Number(cobro.con) || 0 : 0, t = total();
@@ -700,7 +796,7 @@
 
     function hacer(a, x) {
       const cambia = f => { foto(); f(); guardaV(); pintar(); };
-      ({ atras: regresar, cerrar: () => cerrarHoja(), tecla: () => teclear(x), mas: () => buscador(), voz, escribir: () => escribir(), puntos: () => puntos(), ventas, enviar: () => { pon('cola', lee('cola', []).map(y => ({ d: y.d }))); pintar(); enviar(); },
+      ({ atras: regresar, cerrar: () => cerrarHoja(), tecla: () => teclear(x), mas: () => buscador(), voz: () => voz(), escribir: () => escribir(), puntos: () => puntos(), ventas, enviar: () => { pon('cola', lee('cola', []).map(y => ({ d: y.d }))); pintar(); enviar(); },
         leer: () => { const t = $('vz_txt').value.trim(); if (!t) return; cerrarHoja(true); aplicar(VT.mejor([t], opciones())); },
         bocina: () => { const si = !lee('bocina', true); pon('bocina', si); pintar(); if (!si) { callar(); nota('Voz apagada.'); } else if (espanol().no) nota('Este celular no tiene voz en español: instálala en sus ajustes de texto a voz.'); else { nota('Voz prendida.'); decir('Voz prendida'); } },
         limpiar: () => { if (oyendo) oyendo.abort(); callar(); dicho = 0; oido = ''; cambia(() => { v.lineas = []; }); nota('Venta limpia.', true); },
@@ -708,8 +804,8 @@
         linea: () => cantidad(x, v.lineas.find(l => l.cod === x).n), menos: () => mover(-1), uno: () => mover(1), poner, borrar: () => { cambia(() => quitar(x)); cerrarHoja(); nota('Se borró la variedad.', true); },
         olvidar: () => { const l = v.lineas.find(y => y.cod === x); aprender(l.alias, ''); cambia(() => quitar(x)); cerrarHoja(); nota('Olvidado. Díctalo otra vez y elige el correcto.'); },
         elegir: () => cantidad(x, hoja.n, true), duda: () => { foto(); resolverDuda(x); }, dudaotro: () => { buscador(true); }, omitir: () => cerrarHoja(),
-        cobrar: () => { if (oyendo) { v.cobrar = true; oyendo.stop(); } else cobrar(); }, metodo: () => { cobro.metodo = x; pintaCobro(); }, billete: () => { cobro.con = x; pintaCobro(); decirCambio(); }, grabar,
-        punto: () => { const sigue = hoja.alCobrar; v.punto = x; pon('punto', { dia: dia(), punto: x }); cerrarHoja(); pintar(); if (sigue) cobrar(); }, cancelar: () => cancelar(x), cancelarsi: () => cancelar(x, true) })[a]();
+        cobrar: () => { if (oyendo) { v.cobrar = true; oyendo.stop(); } else cobrar(); }, metodo: () => manda(() => { cobro.metodo = x; }), billete: () => { manda(() => { cobro.con = x; }); decirCambio(); }, contestar, grabar,
+        punto: () => { const sigue = hoja.alCobrar; v.punto = x; pon('punto', { dia: dia(), punto: x }); cerrarHoja(); pintar(); if (sigue) cobrar(...(cobroPendiente || [])); cobroPendiente = null; }, cancelar: () => cancelar(x), cancelarsi: () => cancelar(x, true) })[a]();
     }
     window.addEventListener('online', enviar);
     setTimeout(enviar, 4000);   // lo que se quedó sin mandar la vez pasada
